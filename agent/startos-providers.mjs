@@ -14,6 +14,11 @@
 // to. A profile with no explicit choice gets `enabled: false`; the Settings
 // switch writes `enabled` to the same row, so a user's choice is kept.
 //
+// dsh titles a session with DeepSeek Flash whenever a DeepSeek account or key
+// is set up, whatever model the chat uses. A profile with no explicit choice
+// gets `model: primary`, the chat's own model; every model option the app
+// offers writes `model` to the same row, so a user's choice is kept.
+//
 // Usage: node startos-providers.mjs <path to cordis.patch.yml> [<path to .credentials.yaml>]
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
@@ -22,6 +27,8 @@ const ENTRY_ID = 'llm-pi-ai'
 const ENTRY_NAME = '@deepseek-ai/dsh-llm-pi-ai'
 const SESSION_LOG_ID = 'session-log-deepseek'
 const SESSION_LOG_NAME = '@deepseek-ai/dsh-session-log-deepseek'
+const TITLE_MODEL_ID = 'auxiliary-model-session-title'
+const TITLE_MODEL_NAME = '@deepseek-ai/dsh-auxiliary-model/slot'
 const PREFIX = 'startos-'
 
 const path = process.argv[2]
@@ -96,18 +103,21 @@ const configRow = (id, name) =>
       (!item.has('name') || doc.getIn([i, 'name']) === name),
   )
 
-const sessionLogRow = configRow(SESSION_LOG_ID, SESSION_LOG_NAME)
-if (sessionLogRow < 0) {
-  doc.add(
-    doc.createNode({
-      id: SESSION_LOG_ID,
-      name: SESSION_LOG_NAME,
-      config: { enabled: false },
-    }),
-  )
-} else if (!doc.hasIn([sessionLogRow, 'config', 'enabled'])) {
-  doc.setIn([sessionLogRow, 'config', 'enabled'], false)
+// Set a config key only while the user's profile has no value for it.
+function seed(id, name, key, value) {
+  const row = configRow(id, name)
+  if (row < 0) {
+    doc.add(doc.createNode({ id, name, config: { [key]: value } }))
+  } else if (!isMap(doc.getIn([row, 'config'], true))) {
+    // Missing, or a bare `config:` that setIn can't write into.
+    doc.setIn([row, 'config'], doc.createNode({ [key]: value }))
+  } else if (!doc.hasIn([row, 'config', key])) {
+    doc.setIn([row, 'config', key], value)
+  }
 }
+
+seed(SESSION_LOG_ID, SESSION_LOG_NAME, 'enabled', false)
+seed(TITLE_MODEL_ID, TITLE_MODEL_NAME, 'model', 'primary')
 
 const index = configRow(ENTRY_ID, ENTRY_NAME)
 

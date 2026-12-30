@@ -110,6 +110,11 @@ key, and a key typed there is removed on the next start.
 Session logs are not uploaded to DeepSeek unless you turn on **Upload session log when using the
 official model API** in **Settings → General**. The setting only applies to DeepSeek's own API.
 
+Rating a reply or sending feedback uploads that conversation to DeepSeek, whichever model you use.
+
+Usage analytics are turned off. Conversation titles are written by the model you are chatting with. To
+use another model for titles, open **Plugins → Session titles**.
+
 ## Limitations
 
 - **Choose the HTTPS address.** StartOS checks the password on both HTTP and HTTPS addresses, but

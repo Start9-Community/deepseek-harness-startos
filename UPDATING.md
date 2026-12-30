@@ -32,3 +32,7 @@ release-candidate tag. A newer candidate can sit on `next` instead: check
     (`packages/client/connection/src/api-request-trust.ts`).
   - The browser still honours `globalThis.__DSH_TRANSPORT__.ownsHost`
     (`packages/client/connection/src/client/index.ts`).
+- Re-check what `dsh web` sends to DeepSeek by default: the telemetry and product-analytics rows in
+  `@deepseek-ai/dsh-web-app`'s and `@deepseek-ai/dsh-base`'s `cordis.patch.yml`, the channels
+  `DSH_TELEMETRY_MODE` accepts, and the `auxiliary-model` defaults. 0.4 turned usage analytics on
+  for the web profile.

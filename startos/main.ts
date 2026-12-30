@@ -116,6 +116,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
             .map((h) => (h.includes(':') ? `[${h}]` : h))
             .join(' '),
           DSH_HOME: '/data/dsh',
+          // Leaves out PRODUCT, the usage analytics dsh web sends by default.
+          DSH_TELEMETRY_MODE: 'FEEDBACK_ONLY',
           STARTOS_PROVIDERS: JSON.stringify(providers),
           ...keyEnv,
         },

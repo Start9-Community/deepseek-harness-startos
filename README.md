@@ -115,6 +115,12 @@ The managed routes cannot live anywhere other than the user's patch. A `--patch`
 
 `dsh` can attach session logs to requests it sends to the official DeepSeek API (the `dsh_session_log` field, from the `session-log-deepseek` plugin, on by default upstream). This package turns it off: before `dsh` starts, `agent/startos-providers.mjs` writes `enabled: false` to that plugin's row in `cordis.patch.yml` when the row has no `enabled` key. The **Upload session log when using the official model API** switch in **Settings → General** writes the same key, so a user's choice stays in place across restarts and updates. It has no effect on requests to other providers.
 
+## Usage Analytics and Title Model
+
+Upstream, `dsh web` sends usage analytics to DeepSeek by default (events with details of the host's hardware, session IDs, model and plugin names, and device and account IDs when available), and the app has no switch for them. `main.ts` sets `DSH_TELEMETRY_MODE=FEEDBACK_ONLY`, which leaves them out. It still allows the upload `dsh` makes when a user rates a reply or sends feedback: that conversation goes to DeepSeek, whichever provider served it.
+
+`dsh` also writes conversation titles with DeepSeek Flash whenever a DeepSeek account or key is set up, even in a chat that uses another model. `agent/startos-providers.mjs` writes `model: primary` to the `auxiliary-model-session-title` row in `cordis.patch.yml` when the row has no `model` key, so the chat's own model writes its title. **Plugins → Session titles** writes the same key, so a user's choice stays in place. While that row says `primary`, the shared default under **Settings → Models → Auxiliary models** does not apply to titles. Timeline reports and model translation, if turned on, still use that shared default, which prefers DeepSeek Flash.
+
 ## Network Access and Interfaces
 
 One interface, serving the agent's browser UI behind an authentication gate.
@@ -252,6 +258,7 @@ file_models:
   - /data/store.json
 startos_managed_env_vars:
   - DSH_TRUSTED_HOSTS
+  - DSH_TELEMETRY_MODE # FEEDBACK_ONLY: no usage analytics
   - STARTOS_PROVIDERS # JSON of startos-* routes; unset before dsh starts
   - STARTOS_<ID>_API_KEY # one per connected model server
 dependencies: # all optional, enabled by connect-model-servers
