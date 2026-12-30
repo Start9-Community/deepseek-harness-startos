@@ -11,6 +11,7 @@ import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
+  dshHome,
   dshPort,
   proxyPort,
   sharedVolumePath,
@@ -115,7 +116,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
           DSH_TRUSTED_HOSTS: trustedHosts
             .map((h) => (h.includes(':') ? `[${h}]` : h))
             .join(' '),
-          DSH_HOME: '/data/dsh',
+          DSH_HOME: dshHome,
           // Leaves out PRODUCT, the usage analytics dsh web sends by default.
           DSH_TELEMETRY_MODE: 'FEEDBACK_ONLY',
           STARTOS_PROVIDERS: JSON.stringify(providers),

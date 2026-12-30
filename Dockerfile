@@ -27,7 +27,7 @@ RUN npm install --no-audit --no-fund --omit=dev yaml@2.9.1 \
     && node -e "require('yaml')"
 
 COPY agent/web-proxy.js /app/web-proxy.js
-COPY agent/startos-providers.mjs /app/startos-providers.mjs
+COPY agent/startos-providers.mjs agent/profile-patch.mjs agent/migrate-profile-v0.4.mjs /app/
 COPY agent/webui-entrypoint.sh /app/webui-entrypoint.sh
 RUN chmod +x /app/webui-entrypoint.sh
 

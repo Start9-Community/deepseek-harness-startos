@@ -14,25 +14,30 @@
 // to. A profile with no explicit choice gets `enabled: false`; the Settings
 // switch writes `enabled` to the same row, so a user's choice is kept.
 //
-// dsh titles a session with DeepSeek Flash whenever a DeepSeek account or key
-// is set up, whatever model the chat uses. A profile with no explicit choice
-// gets `model: primary`, the chat's own model; every model option the app
-// offers writes `model` to the same row, so a user's choice is kept.
-//
-// Usage: node startos-providers.mjs <path to cordis.patch.yml> [<path to .credentials.yaml>]
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
+// Usage: node startos-providers.mjs <DSH_HOME>
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { isMap, isScalar, parseDocument } from 'yaml'
+import {
+  editProfilePatch,
+  profileConfig,
+  seedConfig,
+  webPatchPath,
+  writePrivateFile,
+} from './profile-patch.mjs'
 
 const ENTRY_ID = 'llm-pi-ai'
 const ENTRY_NAME = '@deepseek-ai/dsh-llm-pi-ai'
 const SESSION_LOG_ID = 'session-log-deepseek'
 const SESSION_LOG_NAME = '@deepseek-ai/dsh-session-log-deepseek'
-const TITLE_MODEL_ID = 'auxiliary-model-session-title'
-const TITLE_MODEL_NAME = '@deepseek-ai/dsh-auxiliary-model/slot'
+const AUX_MODEL_ID = 'auxiliary-model'
+const AUX_MODEL_NAME = '@deepseek-ai/dsh-auxiliary-model'
 const PREFIX = 'startos-'
 
-const path = process.argv[2]
-const credentialsPath = process.argv[3]
+const home = process.argv[2]
+const path = webPatchPath(home)
+const credentialsPath = join(home, '.credentials.yaml')
 const wanted = JSON.parse(process.env.STARTOS_PROVIDERS || '{}')
 
 // The env names main.ts injects (backends.ts apiKeyEnv).
@@ -64,98 +69,56 @@ function dropStartosKeyRefs(file) {
   }
   for (const key of dropped) section.delete(key)
   // dsh refuses a credentials file other users can read: keep it at 0600.
-  writeFileSync(`${file}.startos-tmp`, String(creds), { mode: 0o600 })
-  renameSync(`${file}.startos-tmp`, file)
+  writePrivateFile(file, String(creds))
   return dropped
 }
 
-if (credentialsPath) {
-  try {
-    const dropped = dropStartosKeyRefs(credentialsPath)
-    if (dropped.length) {
-      console.log(
-        `[startos-providers] removed keys saved in the app for StartOS model servers (StartOS supplies them): ${dropped.join(', ')}`,
-      )
-    }
-  } catch (error) {
-    console.warn(
-      `[startos-providers] could not clear StartOS model-server keys from ${credentialsPath}: ${error.message}`,
+try {
+  const dropped = dropStartosKeyRefs(credentialsPath)
+  if (dropped.length) {
+    console.log(
+      `[startos-providers] removed keys saved in the app for StartOS model servers (StartOS supplies them): ${dropped.join(', ')}`,
     )
   }
-}
-
-const before = readFileSync(path, 'utf8')
-const doc = parseDocument(before, {
-  customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value) => value }],
-})
-if (doc.errors.length) throw doc.errors[0]
-if (!isSeq(doc.contents)) throw new Error(`${path} is not a YAML sequence`)
-// dsh seeds the file as `[]`; write rows in block style, as dsh's editor does.
-doc.contents.flow = false
-
-// The row dsh's config editor writes an entry's config to.
-const configRow = (id, name) =>
-  doc.contents.items.findLastIndex(
-    (item, i) =>
-      isMap(item) &&
-      doc.getIn([i, 'id']) === id &&
-      !item.has('insert') &&
-      (!item.has('name') || doc.getIn([i, 'name']) === name),
+} catch (error) {
+  console.warn(
+    `[startos-providers] could not clear StartOS model-server keys from ${credentialsPath}: ${error.message}`,
   )
-
-// Set a config key only while the user's profile has no value for it.
-function seed(id, name, key, value) {
-  const row = configRow(id, name)
-  if (row < 0) {
-    doc.add(doc.createNode({ id, name, config: { [key]: value } }))
-  } else if (!isMap(doc.getIn([row, 'config'], true))) {
-    // Missing, or a bare `config:` that setIn can't write into.
-    doc.setIn([row, 'config'], doc.createNode({ [key]: value }))
-  } else if (!doc.hasIn([row, 'config', key])) {
-    doc.setIn([row, 'config', key], value)
-  }
 }
 
-seed(SESSION_LOG_ID, SESSION_LOG_NAME, 'enabled', false)
-seed(TITLE_MODEL_ID, TITLE_MODEL_NAME, 'model', 'primary')
+const names = Object.keys(wanted)
 
-const index = configRow(ENTRY_ID, ENTRY_NAME)
-
-if (index < 0) {
-  if (Object.keys(wanted).length) {
-    doc.add(
-      doc.createNode({
-        id: ENTRY_ID,
-        name: ENTRY_NAME,
-        config: { providers: wanted },
-      }),
-    )
+function updateProviderRoutes(doc) {
+  const config = profileConfig(doc, ENTRY_ID, ENTRY_NAME)
+  const providers = isMap(config) ? config.get('providers', true) : undefined
+  if (providers === undefined) {
+    if (names.length) seedConfig(doc, ENTRY_ID, ENTRY_NAME, { providers: wanted })
+    return
   }
-} else {
-  const providers = doc.getIn([index, 'config', 'providers'], true)
-  if (providers !== undefined && !isMap(providers)) {
+  if (!isMap(providers)) {
     console.warn(
       `[startos-providers] ${ENTRY_ID} providers is not a plain mapping; leaving it as it is`,
     )
-  } else {
-    for (const pair of providers?.items ?? []) {
-      const name = String(pair.key?.value ?? pair.key)
-      if (name.startsWith(PREFIX) && !(name in wanted)) {
-        doc.deleteIn([index, 'config', 'providers', name])
-      }
-    }
-    for (const [name, route] of Object.entries(wanted)) {
-      doc.setIn([index, 'config', 'providers', name], doc.createNode(route))
-    }
+    return
+  }
+  for (const pair of [...providers.items]) {
+    const name = String(pair.key?.value ?? pair.key)
+    if (name.startsWith(PREFIX) && !(name in wanted)) providers.delete(name)
+  }
+  for (const [name, route] of Object.entries(wanted)) {
+    providers.set(name, doc.createNode(route))
   }
 }
 
-const after = String(doc)
-if (after !== before) {
-  writeFileSync(`${path}.startos-tmp`, after, { mode: 0o600 })
-  renameSync(`${path}.startos-tmp`, path)
+if (!existsSync(path)) {
+  execFileSync('dsh', ['web', '--dump-config'], { stdio: 'ignore' })
 }
-const names = Object.keys(wanted)
+editProfilePatch(path, (doc) => {
+  seedConfig(doc, SESSION_LOG_ID, SESSION_LOG_NAME, { enabled: false })
+  // Automatic auxiliary requests follow the primary route without candidates.
+  seedConfig(doc, AUX_MODEL_ID, AUX_MODEL_NAME, { candidates: [] })
+  updateProviderRoutes(doc)
+})
 console.log(
   `[startos-providers] model servers from StartOS: ${names.length ? names.join(', ') : 'none'}`,
 )

@@ -34,5 +34,8 @@ release-candidate tag. A newer candidate can sit on `next` instead: check
     (`packages/client/connection/src/client/index.ts`).
 - Re-check what `dsh web` sends to DeepSeek by default: the telemetry and product-analytics rows in
   `@deepseek-ai/dsh-web-app`'s and `@deepseek-ai/dsh-base`'s `cordis.patch.yml`, the channels
-  `DSH_TELEMETRY_MODE` accepts, and the `auxiliary-model` defaults. 0.4 turned usage analytics on
-  for the web profile.
+  `DSH_TELEMETRY_MODE` accepts, and whether `auxiliary-model`'s automatic selection still falls
+  back to the primary model with an empty `candidates` list. 0.4 turned usage analytics on for the web
+  profile.
+- Read the upstream upgrade guides for settings written by the old Web UI that the new release
+  rejects, including preferences stored by optional bundles.

@@ -112,8 +112,10 @@ official model API** in **Settings → General**. The setting only applies to De
 
 Rating a reply or sending feedback uploads that conversation to DeepSeek, whichever model you use.
 
-Usage analytics are turned off. Conversation titles are written by the model you are chatting with. To
-use another model for titles, open **Plugins → Session titles**.
+Usage analytics are turned off. By default, conversation titles and Timeline reports use the
+conversation's model. To choose a different model for all auxiliary tasks, open **Settings → Models →
+Auxiliary models**. To change only the title model, open **Plugins → Session titles**. Choosing another
+model can send conversation content to that model's provider.
 
 ## Limitations
 
