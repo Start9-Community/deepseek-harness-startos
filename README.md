@@ -23,6 +23,8 @@ DeepSeek Harness is DeepSeek's own coding agent: a chat interface over a model t
   - [Shared Volumes](#shared-volumes)
 - [File Models](#file-models)
 - [Dependencies](#dependencies)
+- [Session Log Upload](#session-log-upload)
+- [Usage Analytics and Auxiliary Models](#usage-analytics-and-auxiliary-models)
 - [Network Access and Interfaces](#network-access-and-interfaces)
 - [Installation and First-Run Flow](#installation-and-first-run-flow)
 - [Actions](#actions)
@@ -44,9 +46,9 @@ One image, built from this repository's `Dockerfile` — upstream publishes to n
 | Architectures | x86_64, aarch64                                          |
 | Contents      | `@deepseek-ai/dsh` installed globally, plus `bubblewrap` |
 
-| Subcontainer | Purpose                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------- |
-| `webui`      | `dsh web` plus the relay in front of it — the only subcontainer, and the one to `attach` to |
+| Subcontainer | Purpose                                                                   |
+| ------------ | ------------------------------------------------------------------------- |
+| `webui`      | `dsh web` plus the relay in front of it — the subcontainer to `attach` to |
 
 Two facts about the image are easy to break. `dsh`'s native pieces arrive as platform `optionalDependencies` — `@deepseek-ai/node-addon-system` (the shell sandbox's Landlock launcher), ripgrep for the agent's search tools, and sharp for image input — and the build fails unless each one loads, so a bump that loses one is caught at build time rather than at first use. And pinning `dsh` does not pin everything under it: it pins its own `@deepseek-ai/dsh-*` packages exactly, but takes others, such as the `cordis` plugin framework, as version ranges, so two builds of the same pin can differ.
 
@@ -105,7 +107,7 @@ Host ids and internal ports are imported from each package (`<id>-startos/starto
 1. `setupMain` resolves each server's bridge address with `sdk.host.getBridgeAddress(...).const()` (`http://startos.internal:<assigned port>/v1`). For a keyed server it bind-mounts that server's `public` volume read-only under the `startos` volume and reads `credentials.json` with `.const()`. So an install, an uninstall, a port change, or a key rotation restarts the daemon once, and it heals.
 2. A server that is uninstalled, or has published no key yet, is left out entirely: no route and no env var.
 3. Each remaining server becomes a `dsh` provider route, `startos-<id>` (for example `startos-llama-cpp`), with display name "`<Title>` (StartOS)". Its `apiKeyEnv` names `STARTOS_<ID>_API_KEY`, which carries the key. A keyless server gets `no-key-required`, because `pi-ai`'s OpenAI-compatible client refuses an empty key.
-4. The routes travel to the container as JSON in `STARTOS_PROVIDERS`. Before `dsh` starts, the entrypoint runs `agent/startos-providers.mjs`, which writes them into the `llm-pi-ai` entry of `profiles/web/cordis.patch.yml`. It replaces every `startos-*` route and drops the ones no longer connected. It leaves the user's own providers, comments, and `!!js` expressions as they were, using the same YAML library and row lookup as `dsh`'s config editor. On a fresh install the profile does not exist yet, so the entrypoint first runs `dsh web --dump-config` to create it. The same script deletes every `STARTOS_*_API_KEY` ref from `/data/dsh/.credentials.yaml`, keeping comments and every other key, and leaving the file at mode 600. The Models page saves a key typed into a "(StartOS)" provider's card under that route's `apiKeyEnv`, and `dsh` resolves its credential file before the process environment. So a stale key typed there would override the injected one on every start, and chats would fail with "API key invalid" (`pi-ai` reports a 401 as an auth error). The log line `removed keys saved in the app for StartOS model servers` names the refs it deleted, never their values. A key typed while `dsh` runs takes effect immediately, because `dsh` watches the file, and it lasts until the next start.
+4. The routes travel to the container as JSON in `STARTOS_PROVIDERS`. Before `dsh` starts, the entrypoint runs `agent/startos-providers.mjs`, which writes them into the `llm-pi-ai` entry of `profiles/web/cordis.patch.yml`. It replaces every `startos-*` route and drops the ones no longer connected. It leaves the user's own providers, comments, and `!!js` expressions as they were, using the same YAML library as `dsh`'s config editor. If the profile does not exist yet, the script creates it with `dsh web --dump-config`. The same script deletes every `STARTOS_*_API_KEY` ref from `/data/dsh/.credentials.yaml`, keeping comments and every other key, and leaving the file at mode 600. The Models page saves a key typed into a "(StartOS)" provider's card under that route's `apiKeyEnv`, and `dsh` resolves its credential file before the process environment. So a stale key typed there would override the injected one on every start, and chats would fail with "API key invalid" (`pi-ai` reports a 401 as an auth error). The log line `removed keys saved in the app for StartOS model servers` names the refs it deleted, never their values. A key typed while `dsh` runs takes effect immediately, because `dsh` watches the file, and it lasts until the next start.
 
 Every route pins `compat` to `max_tokens`, a `system` role, and no `store` field, which all four servers accept. A model's context comes from the server (Strata `meta.n_ctx`, vLLM `max_model_len`, llama.cpp `/props` `n_ctx`), and its output cap is a quarter of that, at most 32K. Where none is reported (Ollama), the route falls back to 32K context and 8K output, not `pi-ai`'s 256K and 32K, which smaller servers refuse.
 
@@ -114,6 +116,12 @@ The managed routes cannot live anywhere other than the user's patch. A `--patch`
 ## Session Log Upload
 
 `dsh` can attach session logs to requests it sends to the official DeepSeek API (the `dsh_session_log` field, from the `session-log-deepseek` plugin, on by default upstream). This package turns it off: before `dsh` starts, `agent/startos-providers.mjs` writes `enabled: false` to that plugin's row in `cordis.patch.yml` when the row has no `enabled` key. The **Upload session log when using the official model API** switch in **Settings → General** writes the same key, so a user's choice stays in place across restarts and updates. It has no effect on requests to other providers.
+
+## Usage Analytics and Auxiliary Models
+
+Upstream, `dsh web` sends usage analytics to DeepSeek by default (events with details of the host's hardware, session IDs, model and plugin names, and device and account IDs when available), and the app has no switch for them. `main.ts` sets `DSH_TELEMETRY_MODE=FEEDBACK_ONLY`, which leaves them out. It still allows the upload `dsh` makes when a user rates a reply or sends feedback: that conversation goes to DeepSeek, whichever provider served it.
+
+Upstream's automatic auxiliary model prefers DeepSeek Flash when a DeepSeek account or key is set up, even in a chat that uses another model. `agent/startos-providers.mjs` sets `candidates: []` on the `auxiliary-model` row in `cordis.patch.yml` when there is no candidate list. Without candidates, automatic selection uses the primary model for titles, Timeline reports, and model translation. **Settings → Models → Auxiliary models** sets an explicit shared model, and **Plugins** can set a model per task. These choices persist across restarts and can send content to a different provider. A profile write failure stops startup rather than falling back to upstream defaults.
 
 ## Network Access and Interfaces
 
@@ -252,6 +260,7 @@ file_models:
   - /data/store.json
 startos_managed_env_vars:
   - DSH_TRUSTED_HOSTS
+  - DSH_TELEMETRY_MODE # FEEDBACK_ONLY: no usage analytics
   - STARTOS_PROVIDERS # JSON of startos-* routes; unset before dsh starts
   - STARTOS_<ID>_API_KEY # one per connected model server
 dependencies: # all optional, enabled by connect-model-servers

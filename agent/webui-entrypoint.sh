@@ -28,14 +28,13 @@ cd "$PROJECTS_DIR" || { echo "[webui] cannot cd into $PROJECTS_DIR"; exit 1; }
 # dsh would prefer it to the env.
 # dsh resolves its home from $DSH_HOME and falls back to ~/.dsh, so the default
 # has to be exported too: without it dsh would write the profile under $HOME
-# while this script looked for it in /data/dsh, and every route would be lost
-# with only a warning in the log.
+# while this script looked for it in /data/dsh.
 DSH_HOME="${DSH_HOME:-/data/dsh}"
 export DSH_HOME
-PATCH_FILE="$DSH_HOME/profiles/web/cordis.patch.yml"
-[ -f "$PATCH_FILE" ] || dsh web --dump-config > /dev/null 2>&1
-node /app/startos-providers.mjs "$PATCH_FILE" "$DSH_HOME/.credentials.yaml" \
-  || echo "[webui] could not add the StartOS model servers to dsh's providers"
+node /app/startos-providers.mjs "$DSH_HOME" || {
+  echo "[webui] cannot apply dsh privacy defaults and StartOS model servers" >&2
+  exit 1
+}
 unset STARTOS_PROVIDERS
 
 # Word-splitting is the point: one --trusted-host per authority.
