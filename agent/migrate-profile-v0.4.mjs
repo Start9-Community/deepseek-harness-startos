@@ -25,11 +25,15 @@ function modelSlot(task) {
 function migrateTitle(doc, activeTitle) {
   for (const strategy of [standardTitle, allPromptsTitle]) {
     const config = profileConfig(doc, ...strategy)
-    if (!isMap(config) || !config.has('provider') || !config.has('model')) continue
+    if (!isMap(config) || !config.has('provider') || !config.has('model'))
+      continue
     // Both strategies now share the active strategy's model preference.
     if (strategy === activeTitle) {
       seedConfig(doc, ...modelSlot('session-title'), {
-        model: { provider: config.get('provider', true), model: config.get('model', true) },
+        model: {
+          provider: config.get('provider', true),
+          model: config.get('model', true),
+        },
       })
     }
     config.delete('provider')
@@ -53,7 +57,8 @@ function migrateTimeline(doc) {
 function migratePaidProvider(config) {
   if (!isMap(config)) return undefined
   const provider = config.get('provider')
-  if (provider !== 'deepseek-account' && provider !== 'deepseek-official') return undefined
+  if (provider !== 'deepseek-account' && provider !== 'deepseek-official')
+    return undefined
   config.set('provider', 'llm')
   return provider
 }
@@ -70,7 +75,8 @@ function migrateTranslation(doc) {
       ['deepseekMaxOutputTokens', 'llmMaxOutputTokens'],
     ]) {
       if (!translator.has(oldKey)) continue
-      if (!translator.has(newKey)) translator.set(newKey, translator.get(oldKey, true))
+      if (!translator.has(newKey))
+        translator.set(newKey, translator.get(oldKey, true))
       translator.delete(oldKey)
     }
   }
@@ -100,7 +106,10 @@ if (existsSync(path)) {
     ? JSON.parse(readFileSync(manifestPath, 'utf8')).dsh?.profile?.bundles
     : undefined
   editProfilePatch(path, (doc) => {
-    migrateTitle(doc, bundles?.includes(titleBundle) ? allPromptsTitle : standardTitle)
+    migrateTitle(
+      doc,
+      bundles?.includes(titleBundle) ? allPromptsTitle : standardTitle,
+    )
     migrateTimeline(doc)
     migrateTranslation(doc)
   })

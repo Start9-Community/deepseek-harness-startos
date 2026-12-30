@@ -92,7 +92,8 @@ function updateProviderRoutes(doc) {
   const config = profileConfig(doc, ENTRY_ID, ENTRY_NAME)
   const providers = isMap(config) ? config.get('providers', true) : undefined
   if (providers === undefined) {
-    if (names.length) seedConfig(doc, ENTRY_ID, ENTRY_NAME, { providers: wanted })
+    if (names.length)
+      seedConfig(doc, ENTRY_ID, ENTRY_NAME, { providers: wanted })
     return
   }
   if (!isMap(providers)) {

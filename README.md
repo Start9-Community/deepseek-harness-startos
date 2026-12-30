@@ -46,8 +46,8 @@ One image, built from this repository's `Dockerfile` — upstream publishes to n
 | Architectures | x86_64, aarch64                                          |
 | Contents      | `@deepseek-ai/dsh` installed globally, plus `bubblewrap` |
 
-| Subcontainer | Purpose                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------- |
+| Subcontainer | Purpose                                                                   |
+| ------------ | ------------------------------------------------------------------------- |
 | `webui`      | `dsh web` plus the relay in front of it — the subcontainer to `attach` to |
 
 Two facts about the image are easy to break. `dsh`'s native pieces arrive as platform `optionalDependencies` — `@deepseek-ai/node-addon-system` (the shell sandbox's Landlock launcher), ripgrep for the agent's search tools, and sharp for image input — and the build fails unless each one loads, so a bump that loses one is caught at build time rather than at first use. And pinning `dsh` does not pin everything under it: it pins its own `@deepseek-ai/dsh-*` packages exactly, but takes others, such as the `cordis` plugin framework, as version ranges, so two builds of the same pin can differ.
